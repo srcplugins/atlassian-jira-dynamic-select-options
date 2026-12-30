@@ -1,42 +1,21 @@
+// Every entry point checks the license Forge reports before it reads anything: the action
+// (tests/option.test.mjs) and the admin page (tests/settings.test.mjs) each test every state;
+// this pins the shared refusal text the screens show.
 import './support/typescript-loader.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { forgeContract } from './support/forge-contract.mjs';
 import { licenseStates } from './support/license-states.mjs';
-const { registerResolvers } = await import('../src/resolvers.ts');
-const { createRovoAction } = await import('../src/rovo.ts');
 
-const project = {
-  id: '10000',
-  key: 'TEST',
-  name: 'Test',
-  projectTypeKey: 'software',
-  style: 'classic',
-};
-const context = { accountId: 'synthetic-user', extension: { project: { id: '10000' } } };
-const refusal = /has no active subscription on this site\. A site administrator can subscribe/;
+const { requireLicense } = await import('../src/license.ts');
+const { unlicensedMessage } = await import('../src/messages.ts');
 
-// Every entry point checks the license before it reads anything.
-const entryPoints = {
-  load: (sdk, appContext) =>
-    registerResolvers({ ...sdk, appContext }).load({ context, payload: {} }),
-  rovoRead: (sdk, appContext) =>
-    createRovoAction({ ...sdk, appContext })(
-      { projectKey: 'TEST' },
-      { principal: { accountId: 'trusted' } },
-    ),
-};
-
-for (const [name, call] of Object.entries(entryPoints))
-  test(`${name} runs only for a licensed installation`, async () => {
-    for (const [state, app, allowed] of licenseStates) {
-      const sdk = forgeContract({ body: project });
-      const result = await call(sdk, () => structuredClone(app));
-      if (allowed) assert.equal(result.ok, true, state);
-      else {
-        assert.equal(result.ok, false, state);
-        assert.match(result.error, refusal, state);
-        assert.equal(sdk.calls.length, 0, state);
-      }
-    }
-  });
+test('requireLicense refuses exactly the unlicensed states, with the app’s message', () => {
+  assert.match(
+    unlicensedMessage,
+    /^Dynamic Select Options for Jira has no active subscription on this site\. A site administrator can subscribe/,
+  );
+  for (const [state, app, allowed] of licenseStates) {
+    if (allowed) assert.doesNotThrow(() => requireLicense(structuredClone(app)), state);
+    else assert.throws(() => requireLicense(structuredClone(app)), { message: unlicensedMessage });
+  }
+});

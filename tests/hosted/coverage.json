@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "features": [
+    {
+      "id": "DSO-01",
+      "behavior": "A Jira admin allows a field context on the settings page with a cap, whose field keeps every key typed fast on a slow page; a context that applies to every space needs an extra confirmation",
+      "suite": "tests/hosted/dynamic-select-options.features.spec.mjs",
+      "fixture": "The marked single-select field 'srcplugins acceptance dynamic-select-options: select' with a context scoped to the app's fixture space and its default global context",
+      "assertion": "Allow on the global context without the tick shows the refusal and adds no row; a cap typed once with a 40 ms key delay and the page's CPU slowed 30 times leaves the whole text and the focus in its field; Allow on the space context shows the confirmation and clears the field; after a reload its row shows the typed cap and choosing it again fills that cap in; allowed again with the other journeys' cap, the row shows Chosen spaces and that cap",
+      "cleanup": "persistent-setting",
+      "lowerLevelTests": ["tests/settings.test.mjs", "tests/app.test.mjs", "tests/store.test.mjs"]
+    },
+    {
+      "id": "DSO-02",
+      "behavior": "An Automation flow adds a new value as one trimmed option, and the next step reads its outputs",
+      "suite": "tests/hosted/dynamic-select-options.features.spec.mjs",
+      "fixture": "The marked acceptance flow (incoming webhook scoped to the fixture space; step one Add select option, step two adds an option built from createdJiraOption's outputs); the allowed space context",
+      "assertion": "Jira's option list gains the trimmed value, and the outputs option reads status created with that option's ID, disabled false and the value",
+      "cleanup": "marker-swept",
+      "lowerLevelTests": ["tests/option.test.mjs", "tests/wiring.test.mjs"]
+    },
+    {
+      "id": "DSO-03",
+      "behavior": "A value that differs only in case returns the existing option instead of adding one",
+      "suite": "tests/hosted/dynamic-select-options.features.spec.mjs",
+      "fixture": "The same flow and context, right after DSO-02's option",
+      "assertion": "The outputs option reads status existing with the first option's ID, and the context holds exactly one option with that value in any case",
+      "cleanup": "marker-swept",
+      "lowerLevelTests": ["tests/option.test.mjs"]
+    },
+    {
+      "id": "DSO-04",
+      "behavior": "Four runs at once with case and space variants of one value add exactly one option",
+      "suite": "tests/hosted/dynamic-select-options.features.spec.mjs",
+      "fixture": "The same flow and context; four webhooks posted concurrently",
+      "assertion": "After all four outputs options appear, the context holds one matching option, every run reports its ID, and exactly one reports created",
+      "cleanup": "marker-swept",
+      "lowerLevelTests": ["tests/option.test.mjs", "tests/store.test.mjs"]
+    },
+    {
+      "id": "DSO-05",
+      "behavior": "A field context nobody allowed gets no option",
+      "suite": "tests/hosted/dynamic-select-options.features.spec.mjs",
+      "fixture": "The same flow, sent the field's global context, which the settings page never allows",
+      "assertion": "After a later run on the allowed context has finished, the global context's option count is unchanged and the refused value is nowhere",
+      "cleanup": "marker-swept",
+      "lowerLevelTests": ["tests/option.test.mjs", "tests/wiring.test.mjs"]
+    },
+    {
+      "id": "DSO-06",
+      "behavior": "The settings page lists the option the app just added under Recent additions",
+      "suite": "tests/hosted/dynamic-select-options.features.spec.mjs",
+      "fixture": "The same flow and allowed context",
+      "assertion": "The Recent additions row whose value cell is the new value shows the option ID Jira reports and the field and context names",
+      "cleanup": "marker-swept",
+      "lowerLevelTests": ["tests/settings.test.mjs", "tests/app.test.mjs", "tests/store.test.mjs"]
+    },
+    {
+      "id": "DSO-07",
+      "behavior": "In a company-managed Software space, Jira's Edit work item step sets the select field to {{createdJiraOption.value}} after Add select option adds it",
+      "suite": "tests/hosted/dynamic-select-options.features.spec.mjs",
+      "fixture": "The marked set-field flow (incoming webhook handed the work item; Add select option, then Edit work item setting the marked field); a disposable property-marked work item in the fixture space; the allowed space context; the field on the space's Task screens (tests/hosted/prepare-fixtures.mjs)",
+      "assertion": "The context gains the value, and the work item's field holds that option's ID and value",
+      "cleanup": "marker-swept",
+      "lowerLevelTests": ["tests/option.test.mjs"]
+    },
+    {
+      "id": "DSO-08",
+      "behavior": "A flow owned and run by a member who administers neither Jira nor the space adds the option, since the app adds it",
+      "suite": "tests/hosted/dynamic-select-options.features.spec.mjs",
+      "fixture": "The marked member flow (the acceptance flow's steps, actor, owner and connection the member identity); the member's saved session, checked to have neither Administer Jira nor Administer spaces; its step connection is the creating admin's (Automation's API refuses another account's), which the app only records",
+      "assertion": "The context gains the value once, and the outputs option reads status created with its ID",
+      "cleanup": "marker-swept",
+      "lowerLevelTests": ["tests/option.test.mjs"]
+    },
+    {
+      "id": "DSO-09",
+      "behavior": "In a company-managed Business space, the option is added to the context a Jira admin allowed for it and Edit work item sets the field",
+      "suite": "tests/hosted/dynamic-select-options.features.spec.mjs",
+      "fixture": "Fixed Timezone Field's marked company-managed Business space; the marked context scoped to the Business and Service spaces, allowed on the settings page; the set-field flow; a disposable property-marked work item; the field on the space's Task screens (tests/hosted/prepare-fixtures.mjs)",
+      "assertion": "The spaces context gains the value, and the work item's field holds that option",
+      "cleanup": "marker-swept",
+      "lowerLevelTests": ["tests/option.test.mjs"]
+    },
+    {
+      "id": "DSO-10",
+      "behavior": "In a company-managed Service space, the option is added to the context a Jira admin allowed for it and Edit work item sets the field",
+      "suite": "tests/hosted/dynamic-select-options.features.spec.mjs",
+      "fixture": "Fixed Timezone Field's marked company-managed Service space; the marked context scoped to the Business and Service spaces, allowed on the settings page; the set-field flow; a disposable property-marked work item; the field on the space's Task screens (tests/hosted/prepare-fixtures.mjs)",
+      "assertion": "The spaces context gains the value, and the work item's field holds that option",
+      "cleanup": "marker-swept",
+      "lowerLevelTests": ["tests/option.test.mjs"]
+    }
+  ]
+}

@@ -11,7 +11,12 @@ export const forge = ['node', 'config/forge.mjs'];
  * and its own marked fixtures. Name each shared fixture the journeys write (another app's space,
  * the administrator's personal space) so those runs take turns.
  */
-export const leaseUses = ['app:dynamic-select-options', 'jira:dynamic-select-options-fixture'];
+export const leaseUses = [
+  'app:dynamic-select-options',
+  'jira:dynamic-select-options-fixture',
+  // DSO-09 and DSO-10 write disposable work items in Fixed Timezone Field's marked spaces.
+  'jira:fixed-timezone-field-spaces',
+];
 
 const step = (name, command, env = {}, more = {}) => ({ name, command, env, ...more });
 const prerequisite = (name, command) => step(name, command, {}, { prerequisite: true });
@@ -26,11 +31,19 @@ const deploy = prerequisite('Deploy to development', [
   '--non-interactive',
 ]);
 const install = prerequisite('Install or upgrade on the primary site', forgeTest('install'));
+// The marked field, its contexts and screens (Fixed Timezone Field's marked spaces must exist):
+// created once on a site, verified on every run.
+const fixtures = step(
+  'Prepared fixtures',
+  ['node', 'tests/hosted/prepare-fixtures.mjs'],
+  { DSO_PREPARE: '1' },
+  { prerequisite: true },
+);
 const journeys = step('Feature journeys', forgeTest('lane', 'features'));
 
 export const suites = {
-  features: [doctor, deploy, install, journeys],
-  full: [doctor, deploy, install, journeys],
+  features: [doctor, deploy, install, fixtures, journeys],
+  full: [doctor, deploy, install, fixtures, journeys],
   // Publish deploys its tagged build to development itself, then runs this.
-  release: [doctor, install, journeys],
+  release: [doctor, install, fixtures, journeys],
 };
