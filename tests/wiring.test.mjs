@@ -1,8 +1,8 @@
-// The deployed entry point, src/index.ts, with the real @forge/resolver dispatch and the real
-// @forge/api over a fake Forge runtime. It pins what the other tests cannot, because they inject
-// `appContext` and the SDK double: that each manifest handler exists, that the license checked is
-// the one Forge reports for the invocation, and that the read leaves as the user with the exact
-// path. Keep it when the plugin grows: add each new handler and resolver here.
+// The deployed entry point, src/index.ts, with the real @forge/resolver dispatch, the real
+// @forge/api and @forge/kvs over a fake Forge runtime. It pins what the other tests cannot,
+// because they inject the SDK double: that each manifest handler exists, that the license checked
+// is the one Forge reports for the invocation, that the admin page reads as the user and the action
+// as the app, and that settings reach app storage. Add each new handler and resolver here.
 import './support/typescript-loader.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,21 +14,12 @@ import { runtime } from './support/forge-entry.mjs';
 const manifest = parse(readFileSync(new URL('../manifest.yml', import.meta.url), 'utf8'));
 const licensed = { environmentType: 'PRODUCTION', license: { active: true } };
 const refusal = /has no active subscription on this site/;
-const project = {
-  id: '10000',
-  key: 'TEST',
-  name: 'Test',
-  projectTypeKey: 'software',
-  style: 'classic',
-};
-// What Forge hands the function for the UI's `invoke('load')` on project 10000.
-const invocation = {
-  call: { functionKey: 'load' },
-  context: { extension: { type: 'jira:projectPage', project: { id: '10000' } } },
-};
 const signedIn = { principal: { accountId: 'synthetic-user' } };
+const invocation = (functionKey, payload = {}) => ({
+  call: { functionKey, payload },
+  context: { accountId: 'synthetic-user', extension: { type: 'jira:adminPage' } },
+});
 
-// The runtime exists before the module loads, as in Forge.
 runtime(licensed);
 const entry = await import('../src/index.ts');
 
@@ -40,35 +31,50 @@ test('every manifest function names an export of src/index.ts', () => {
   }
 });
 
-test('the resolver reads the project as the user, under the license Forge reports', async () => {
+test('the action input and output keys match the manifest', () => {
+  const action = manifest.modules.action.find((a) => a.key === 'add-option');
+  assert.deepEqual(Object.keys(action.inputs), ['fieldId', 'contextId', 'value']);
+  assert.deepEqual(Object.keys(action.outputs), ['optionId', 'value', 'status', 'disabled']);
+});
+
+test('the admin page checks Administer Jira as the user, under the license Forge reports', async () => {
   for (const [state, app, allowed] of licenseStates) {
-    const requests = runtime(app, { body: project });
-    const result = await entry.handler(structuredClone(invocation), signedIn);
-    if (allowed) {
-      assert.deepEqual(result, {
-        ok: true,
-        value: { projectId: '10000', projectKey: 'TEST', name: 'Test' },
-      });
-      assert.deepEqual(requests, [
-        { provider: 'user', remote: 'jira', path: '/rest/api/3/project/10000', method: 'GET' },
-      ]);
-    } else {
-      assert.equal(result.ok, false, state);
+    const requests = runtime(app, (request) =>
+      request.path.startsWith('/rest/api/3/mypermissions')
+        ? { body: { permissions: { ADMINISTER: { havePermission: true } } } }
+        : request.path.startsWith('/rest/api/3/field/search')
+          ? { body: { values: [], isLast: true } }
+          : { body: { data: [] } },
+    );
+    const result = await entry.adminHandler(invocation('load'), signedIn);
+    assert.equal(result.ok, allowed, state);
+    if (!allowed) {
       assert.match(result.error, refusal, state);
       assert.deepEqual(requests, [], state);
+      continue;
     }
+    assert.deepEqual(
+      requests.filter((r) => r.remote === 'jira').map((r) => `${r.provider} ${r.path}`),
+      ['user /rest/api/3/mypermissions?permissions=ADMINISTER'],
+      state,
+    );
   }
 });
 
-test('the Rovo action reads the named project as the user, under the license Forge reports', async () => {
+test('the action refuses a context nobody allowed with one storage read and no Jira request', async () => {
   for (const [state, app, allowed] of licenseStates) {
-    const requests = runtime(app, { body: project });
-    const result = await entry.rovoRead({ projectKey: 'TEST' }, signedIn);
-    assert.equal(result.ok, allowed, state);
+    const requests = runtime(app, () => ({ body: {} }));
+    const result = await entry.addOption(
+      { fieldId: 'customfield_10806', contextId: '12511', value: 'Acme' },
+      signedIn,
+    );
+    assert.match(result.errors[0].message, allowed ? /isn't allowed/ : refusal, state);
     assert.deepEqual(
-      requests.map((r) => `${r.provider} ${r.path}`),
-      allowed ? ['user /rest/api/3/project/TEST'] : [],
+      requests.filter((r) => r.remote === 'jira'),
+      [],
       state,
     );
+    assert.equal(requests.length, allowed ? 1 : 0, state);
+    if (allowed) assert.equal(requests[0].provider, 'app', state);
   }
 });

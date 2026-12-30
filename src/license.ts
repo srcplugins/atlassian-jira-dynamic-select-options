@@ -1,14 +1,12 @@
 import { licensed } from './shared/license.mjs';
-import { UserError } from './service';
+import { UserError } from './shared/jira.mjs';
+import { unlicensedMessage } from './messages';
 
 /** The invocation's app context as Forge reports it on the server; never anything a client sent. */
 export interface AppLicense {
   environmentType?: unknown;
   license?: unknown;
 }
-
-const unlicensedMessage =
-  'Dynamic Select Options for Jira has no active subscription on this site. A site administrator can subscribe in Atlassian Administration.';
 
 export function requireLicense(app: AppLicense) {
   if (!licensed(app)) throw new UserError(unlicensedMessage);
